@@ -1,0 +1,9 @@
+# Default owner — replace with real GitHub handles before going live
+*                              @platform-team
+
+# Areas requiring extra review
+/infra/                        @platform-team @sre-team
+/packages/workflow-schema/     @platform-team @api-team
+/apps/api/alembic/             @platform-team @api-team
+/.github/workflows/            @platform-team @sre-team
+/docs/adr/                     @platform-team

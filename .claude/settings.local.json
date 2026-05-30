@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(chmod +x /Users/rk8896/Desktop/Browser_Automation_Project/scripts/preflight.sh)"
+    ]
+  }
+}

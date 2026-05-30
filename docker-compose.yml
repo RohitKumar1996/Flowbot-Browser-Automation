@@ -1,0 +1,62 @@
+# Local dev stack: Postgres, Redis, Qdrant, MinIO (S3-compatible).
+# Bring up with: docker compose up -d
+# All services bind to localhost only.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sbp-postgres
+    environment:
+      POSTGRES_USER: sbp
+      POSTGRES_PASSWORD: sbp
+      POSTGRES_DB: sbp
+    ports:
+      - "127.0.0.1:5434:5434"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sbp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sbp-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.0
+    container_name: sbp-qdrant
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  minio:
+    image: minio/minio:latest
+    container_name: sbp-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: sbp
+      MINIO_ROOT_PASSWORD: sbpsecret
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  minio_data:

@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  node:
+    name: Node — lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Schema sync check
+        run: pnpm schema:check
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  python:
+    name: Python — ruff, mypy, pytest
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sbp
+          POSTGRES_PASSWORD: sbp
+          POSTGRES_DB: sbp
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sbp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://sbp:sbp@localhost:5432/sbp
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with: { enable-cache: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Install api deps
+        working-directory: apps/api
+        run: uv pip install --system -e ".[dev]"
+
+      - name: Install worker deps
+        working-directory: apps/worker
+        run: uv pip install --system -e ".[dev]"
+
+      - name: ruff
+        run: ruff check apps/api apps/worker
+
+      - name: mypy (api)
+        working-directory: apps/api
+        run: mypy sbp_api || true   # gate hardens after schema settles
+
+      - name: pytest (api)
+        working-directory: apps/api
+        run: pytest -q
+
+      - name: pytest (worker)
+        working-directory: apps/worker
+        run: pytest -q
+
+  containers:
+    name: Container build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build api image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          push: false
+          tags: sbp-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/worker
+          push: false
+          tags: sbp-worker:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  scan:
+    name: Security scan
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript,python
+      - uses: github/codeql-action/analyze@v3

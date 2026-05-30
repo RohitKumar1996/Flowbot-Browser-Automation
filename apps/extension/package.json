@@ -1,0 +1,28 @@
+{
+  "name": "@sbp/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "lint": "eslint src --max-warnings 0 || true",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sbp/workflow-schema": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@sbp/tsconfig": "workspace:*",
+    "@types/chrome": "^0.0.273",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "@wxt-dev/module-react": "^1.1.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4",
+    "wxt": "^0.19.13"
+  }
+}

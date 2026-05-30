@@ -1,0 +1,41 @@
+name: Deploy api to Fly
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/workflow-schema/**'
+      - '.github/workflows/deploy-api.yml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency: deploy-api-prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Run migrations (preflight)
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          cd apps/api
+          pip install -e .
+          alembic upgrade head
+
+      - name: Deploy with canary
+        run: |
+          flyctl deploy apps/api \
+            --strategy canary \
+            --wait-timeout 300
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Post-deploy smoke
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsS https://api.sbp.example/ready && exit 0
+            sleep 5
+          done
+          exit 1

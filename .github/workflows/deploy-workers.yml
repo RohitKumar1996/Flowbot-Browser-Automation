@@ -1,0 +1,47 @@
+name: Deploy workers (Helm)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/worker/**'
+      - 'packages/workflow-schema/**'
+      - 'infra/helm/worker/**'
+      - '.github/workflows/deploy-workers.yml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency: deploy-worker-prod
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Auth to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/worker
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/worker:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/worker:latest
+
+      - name: Configure kubectl
+        uses: azure/k8s-set-context@v4
+        with:
+          kubeconfig: ${{ secrets.KUBECONFIG_PROD }}
+
+      - name: Helm upgrade (surge=1, max-unavailable=0)
+        run: |
+          helm upgrade --install sbp-worker infra/helm/worker \
+            --namespace sbp --create-namespace \
+            --set image.tag=${{ github.sha }} \
+            --set strategy.rollingUpdate.maxSurge=1 \
+            --set strategy.rollingUpdate.maxUnavailable=0 \
+            --wait --timeout 5m
